@@ -1,2 +1,3 @@
 sources:
-  darcs-2.8.3.tar.gz: c4548cca93677f24f5cc763bf2d59fbab2866800
+  darcs-2.18.6.tar.gz: cb338de8c2817ed5ad426e23f0f17c094ec59b4d
+  darcs-2.18.6-hackage.tar.gz: 528d888f51aae0c945e4b2f1398db706d1dc8ac6
