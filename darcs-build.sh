@@ -1,10 +1,13 @@
 #!/bin/bash
-# Build darcs 2.18.6 with packaged ghc98 (GHC 9.8.4) and cabal-install 3.12.1.0.
+# Build darcs 2.18.6 with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
 # The Hackage cache is vendored. This script does not run cabal update and does
-# not fetch. cabal 3.12 treats every RepoTarballPackage as a download when
-# --offline is set, even if the tarball is already in the cache (Cabal issue
-# 7125), so the build does not pass --offline. Proxies point at a closed local
-# port so a fetch cannot reach Hackage.
+# not fetch. cabal 3.18.2.0 still treats every RepoTarballPackage as a download
+# when --offline is set, even if the tarball is already in the cache (Cabal
+# issue 7125), so the build does not pass --offline. Proxies point at a closed
+# local port so a fetch cannot reach Hackage.
+# Hackage cborg 0.2.10.0 and serialise 0.2.6.1 reject base 4.22 and containers
+# 0.8. The local tarball is those released sources with the upper bounds
+# upstream master already allows: base < 4.23 and containers < 0.9.
 set -euo pipefail
 
 ROOT=${1:?usage: darcs-build.sh ROOT}
@@ -12,12 +15,15 @@ WORK=$ROOT/work
 TREE=$WORK/src/darcs-2.18.6
 PREFIX=$ROOT/dest
 SRC=$ROOT/incoming/darcs-2.18.6.tar.gz
-VENDOR_TAR=$ROOT/incoming/darcs-2.18.6-hackage.tar.gz
+VENDOR_TAR=$ROOT/incoming/darcs-2.18.6-ghc914-hackage.tar.gz
+LOCAL_TAR=$ROOT/incoming/darcs-2.18.6-ghc914-local.tar.gz
 VENDOR=$WORK/hackage
+LOCAL=$WORK/src/local
 FREEZE_SRC=$ROOT/incoming/darcs-2.18.6.cabal.project.freeze
 EXPECT_SHA=138948b8ab4f2823fcf82695e06bdea90bdd15d47a2f225ac76f378c217b31b7
-VENDOR_SHA=e7685d6dcdfe17882edc83478cd2b1b544c14a17f9fc140665fa6cf41dfb30f3
-FREEZE_SHA=f6913c101d5c2ee3a8afe16b09ebced074d6fe4814099c0ec870f0ef205c7501
+VENDOR_SHA=af4a3abbe4928ce5b037e95746d870a064b0bfb5ab4cb3b9536e0253b3617ebb
+LOCAL_SHA=a0ca84fa683ec7bbd0524c204e0d5c00a6557612f5ef240f76a49f56240830e2
+FREEZE_SHA=76584121bd399bf2ff880b812f36b8dcfb1aa46defe066ee187f2fbab372b588
 unset CFLAGS CXXFLAGS LDFLAGS CPPFLAGS RPM_OPT_FLAGS RPM_LD_FLAGS || true
 export CABAL_DIR=$ROOT/work/cabal-dir
 export TMPDIR=$ROOT/work/tmp
@@ -40,38 +46,55 @@ failed=0
 fail() { failed=1; printf 'DARCS218PKG_FAILED: %s\n' "$*"; exit 1; }
 trap 'rc=$?; if [ "$rc" -ne 0 ] && [ "$failed" != 1 ]; then printf "DARCS218PKG_FAILED: exit %s\n" "$rc"; fi' EXIT
 
-clean=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -e '\.ghcup' -e '\.cabal' -e '/ghc98-work/' -e '/darcs218-work/' | paste -sd: -)
+clean=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -e '\.ghcup' -e '\.cabal' -e '/ghc98-work/' -e '/darcs218-work/' -e '/ghc914-rebuild/' | paste -sd: -)
 export PATH="$clean"
 hash -r
 CABAL=$(command -v cabal || true)
-GHC=$(command -v ghc98 || true)
+GHC=$(command -v ghc || true)
+GHC_PKG=$(command -v ghc-pkg || true)
+HSC2HS=$(command -v hsc2hs || true)
 [ -n "$CABAL" ] && [ -x "$CABAL" ] || fail "cabal missing"
-[ -n "$GHC" ] && [ -x "$GHC" ] || fail "ghc98 missing"
+[ -n "$GHC" ] && [ -x "$GHC" ] || fail "ghc missing"
+[ -n "$GHC_PKG" ] && [ -x "$GHC_PKG" ] || fail "ghc-pkg missing"
+[ -n "$HSC2HS" ] && [ -x "$HSC2HS" ] || fail "hsc2hs missing"
 command -v g++ >/dev/null || fail "g++ missing"
 command -v ld.lld >/dev/null || fail "ld.lld missing"
 CABAL=$(readlink -f "$CABAL")
 GHC=$(readlink -f "$GHC")
+GHC_PKG=$(readlink -f "$GHC_PKG")
+HSC2HS=$(readlink -f "$HSC2HS")
 export PATH="$(dirname "$CABAL"):$(dirname "$GHC"):$PATH"
 hash -r
 got=$(sha256sum "$SRC" | awk '{print $1}')
 [ "$got" = "$EXPECT_SHA" ] || fail "darcs tarball sha $got"
 vendor_got=$(sha256sum "$VENDOR_TAR" | awk '{print $1}')
 [ "$vendor_got" = "$VENDOR_SHA" ] || fail "hackage cache sha $vendor_got"
+local_got=$(sha256sum "$LOCAL_TAR" | awk '{print $1}')
+[ "$local_got" = "$LOCAL_SHA" ] || fail "local cborg/serialise sha $local_got"
 freeze_got=$(sha256sum "$FREEZE_SRC" | awk '{print $1}')
 [ "$freeze_got" = "$FREEZE_SHA" ] || fail "freeze sha $freeze_got"
 ver=$("$GHC" --numeric-version | tr -d '[:space:]')
-[ "$ver" = "9.8.4" ] || fail "ghc is $ver"
+[ "$ver" = "9.14.2" ] || fail "ghc is $ver"
 cver=$("$CABAL" --numeric-version | tr -d '[:space:]')
-[ "$cver" = "3.12.1.0" ] || fail "cabal is $cver"
+[ "$cver" = "3.18.2.0" ] || fail "cabal is $cver"
+# hsc2hs on PATH is the ghc package wrapper. -pgmCmmP plus -optCmmP-E
+# compiles atomic-counter's Counter.cmm on both ghc914 9.14.2-1 and 9.14.2-2.
 libdir=$("$GHC" --print-libdir)
-hsc2hs=$(dirname "$libdir")/bin/hsc2hs
-[ -x "$hsc2hs" ] || fail "hsc2hs missing: $hsc2hs"
-[ -f "$libdir/template-hsc.h" ] || fail "hsc2hs template missing: $libdir/template-hsc.h"
+hostgcc=$(dirname "$libdir")/bin/host-gcc
+[ -x "$hostgcc" ] || fail "host-gcc missing: $hostgcc"
+cat > "$WORK/bin/ghc" << EOF
+#!/bin/sh
+exec $(printf '%q' "$GHC") -pgmCmmP $(printf '%q' "$hostgcc") -optCmmP-E "\$@"
+EOF
+cat > "$WORK/bin/ghc-pkg" << EOF
+#!/bin/sh
+exec $(printf '%q' "$GHC_PKG") "\$@"
+EOF
 cat > "$WORK/bin/hsc2hs" << EOF
 #!/bin/sh
-exec $(printf '%q' "$hsc2hs") --template=$(printf '%q' "$libdir/template-hsc.h") --lflag=-fuse-ld=lld "\$@" -I$(printf '%q' "$libdir/include/")
+exec $(printf '%q' "$HSC2HS") "\$@"
 EOF
-chmod 755 "$WORK/bin/hsc2hs"
+chmod 755 "$WORK/bin/ghc" "$WORK/bin/ghc-pkg" "$WORK/bin/hsc2hs"
 export PATH="$WORK/bin:$PATH"
 hash -r
 command -v hsc2hs | grep -F -q "$WORK/bin/hsc2hs" || fail "PATH hsc2hs is $(command -v hsc2hs)"
@@ -92,8 +115,8 @@ fi
 [ -f "$VENDOR/01-index.cache" ] || fail "vendored index cache missing"
 [ -f "$VENDOR/01-index.tar.idx" ] || fail "vendored index idx missing"
 [ -f "$VENDOR/zlib/0.7.1.1/zlib-0.7.1.1.tar.gz" ] || fail "vendored zlib tarball missing"
-# cabal 3.12 dies with Cabal-7160 if 01-index.cache is missing, and it
-# rebuilds the cache when the tar is newer. Keep the shipped cache.
+# Cabal-7160: a missing 01-index.cache is fatal, and cabal rebuilds the
+# cache when the tar is newer. Keep the shipped cache.
 touch "$VENDOR/01-index.cache" "$VENDOR/01-index.tar.idx"
 
 if [ ! -f "$TREE/darcs.cabal" ]; then
@@ -102,10 +125,21 @@ if [ ! -f "$TREE/darcs.cabal" ]; then
 fi
 [ -f "$TREE/darcs.cabal" ] || fail "source unpack failed"
 [ -f "$TREE/release/distributed-version" ] || fail "release version file missing"
+if [ ! -f "$LOCAL/cborg-0.2.10.0/cborg.cabal" ] || [ ! -f "$LOCAL/serialise-0.2.6.1/serialise.cabal" ]; then
+	phase "unpack local cborg serialise"
+	rm -rf "$LOCAL"
+	mkdir -p "$LOCAL"
+	tar -C "$LOCAL" -xzf "$LOCAL_TAR"
+fi
+grep -q '< 4.23' "$LOCAL/cborg-0.2.10.0/cborg.cabal" || fail "cborg base bound was not widened"
+grep -q '< 0.9' "$LOCAL/serialise-0.2.6.1/serialise.cabal" || fail "serialise containers bound was not widened"
 rm -f "$TREE/cabal.project" "$TREE/cabal.project.freeze" "$TREE/cabal.project.local"
 
 cat > "$TREE/cabal.project" <<'EOF'
-packages: .
+packages:
+  .
+  ../local/cborg-0.2.10.0
+  ../local/serialise-0.2.6.1
 
 tests: False
 benchmarks: False
@@ -131,7 +165,8 @@ fi
 
 phase "plan"
 cd "$TREE"
-if ! "$CABAL" build --dry-run -j8 --with-compiler="$GHC" \
+if ! "$CABAL" build --dry-run -j8 --with-compiler="$WORK/bin/ghc" \
+	--with-hc-pkg="$WORK/bin/ghc-pkg" \
 	--with-hsc2hs="$WORK/bin/hsc2hs" \
 	--disable-tests --disable-benchmarks exe:darcs \
 	> "$WORK/logs/cabal-dry-run.log" 2>&1
@@ -146,14 +181,15 @@ if ! grep -q 'darcs-2.18.6 (exe:darcs)' "$WORK/logs/cabal-dry-run.log"; then
 fi
 
 phase "build"
-if ! "$CABAL" build -j8 --with-compiler="$GHC" \
+if ! "$CABAL" build -j8 --with-compiler="$WORK/bin/ghc" \
+	--with-hc-pkg="$WORK/bin/ghc-pkg" \
 	--with-hsc2hs="$WORK/bin/hsc2hs" \
 	--disable-tests --disable-benchmarks exe:darcs \
 	> "$WORK/logs/cabal-build.log" 2>&1
 then
 	fail "cabal build: $(tail -c 1800 "$WORK/logs/cabal-build.log" | tr '\n' ' ')"
 fi
-bin=$("$CABAL" list-bin --with-compiler="$GHC" --with-hsc2hs="$WORK/bin/hsc2hs" exe:darcs | tr -d '[:space:]')
+bin=$("$CABAL" list-bin --with-compiler="$WORK/bin/ghc" --with-hc-pkg="$WORK/bin/ghc-pkg" --with-hsc2hs="$WORK/bin/hsc2hs" exe:darcs | tr -d '[:space:]')
 [ -x "$bin" ] || fail "list-bin produced '$bin'"
 cp -f "$bin" "$PREFIX/bin/darcs"
 chmod 755 "$PREFIX/bin/darcs"

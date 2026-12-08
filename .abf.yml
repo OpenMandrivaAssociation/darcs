@@ -1,3 +1,4 @@
 sources:
   darcs-2.18.6.tar.gz: cb338de8c2817ed5ad426e23f0f17c094ec59b4d
-  darcs-2.18.6-hackage.tar.gz: 528d888f51aae0c945e4b2f1398db706d1dc8ac6
+  darcs-2.18.6-ghc914-hackage.tar.gz: 409649f287e7fe893fb99d825f995bde580e69a2
+  darcs-2.18.6-ghc914-local.tar.gz: 20873369cfcb5bd289f8292bec998a815d694c01

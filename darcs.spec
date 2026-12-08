@@ -3,31 +3,26 @@
 Summary:	Darcs revision control system
 Name:		darcs
 Version:	2.18.6
-Release:	1
+Release:	2
 License:	GPL-2.0-or-later
 Group:		Development/Other
 URL:		http://darcs.net/
-# Built with packaged ghc98 and cabal-install. Hackage is vendored.
-# ghc98 and cabal-install exist only on x86_64 and znver1.
+# Built with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
+# Hackage is vendored. ghc and cabal-install exist only on x86_64 and znver1.
 ExclusiveArch:	x86_64 znver1
 Source0:	darcs-%{version}.tar.gz
-Source1:	darcs-%{version}-hackage.tar.gz
+Source1:	darcs-%{version}-ghc914-hackage.tar.gz
 Source2:	darcs-%{version}.cabal.project.freeze
 Source3:	darcs-build.sh
+# Released cborg 0.2.10.0 and serialise 0.2.6.1 with base < 4.23 and
+# containers < 0.9, matching upstream master. tls needs both.
+Source4:	darcs-%{version}-ghc914-local.tar.gz
 
-BuildRequires:	ghc98
-BuildRequires:	cabal-install
-# ghc98 links with -lgmp and -lnuma. The .so symlinks come from the
-# devel packages; the ghc98 runtime requires do not pull them in.
-BuildRequires:	pkgconfig(gmp)
-BuildRequires:	pkgconfig(numa)
+BuildRequires:	ghc >= 9.14.2
+BuildRequires:	cabal-install = 3.18.2.0
+# The ghc package requires gcc, gcc-c++, lld, gmp, and numa.
 BuildRequires:	pkgconfig(zlib)
 BuildRequires:	pkgconfig(ncurses)
-# ghc98 links with ld.lld and -fuse-ld=lld, including hsc2hs probes.
-# digest-0.0.2.1 compiles its crc32c sources with g++.
-BuildRequires:	gcc
-BuildRequires:	gcc-c++
-BuildRequires:	lld
 BuildRequires:	python
 BuildRequires:	file
 BuildRequires:	tar
@@ -41,8 +36,8 @@ BuildRequires:	grep
 
 %description
 Darcs is a distributed, interactive revision control system. This
-build is 2.18.6, compiled by packaged ghc98 (GHC 9.8.4) and
-cabal-install 3.12.1.0. Dependencies are a vendored Hackage cache.
+build is 2.18.6, compiled by the ghc package (GHC 9.14.2) and
+cabal-install 3.18.2.0. Dependencies are a vendored Hackage cache.
 The build does not use the network: proxies point at a closed local
 port, and cabal is not passed --offline because that flag rejects
 vendored tarballs (Cabal issue 7125). The package ships the darcs
@@ -54,9 +49,10 @@ executable. It does not ship the Haskell library.
 	rm -rf darcs-root
 	mkdir -p darcs-root/incoming
 	cp -a %{SOURCE0} darcs-root/incoming/darcs-%{version}.tar.gz
-	cp -a %{SOURCE1} darcs-root/incoming/darcs-%{version}-hackage.tar.gz
+	cp -a %{SOURCE1} darcs-root/incoming/darcs-%{version}-ghc914-hackage.tar.gz
 	cp -a %{SOURCE2} darcs-root/incoming/darcs-%{version}.cabal.project.freeze
 	cp -a %{SOURCE3} darcs-root/incoming/darcs-build.sh
+	cp -a %{SOURCE4} darcs-root/incoming/darcs-%{version}-ghc914-local.tar.gz
 	chmod 755 darcs-root/incoming/darcs-build.sh
 	set +u
 
