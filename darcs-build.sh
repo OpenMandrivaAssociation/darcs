@@ -8,6 +8,8 @@
 # Hackage cborg 0.2.10.0 and serialise 0.2.6.1 reject base 4.22 and containers
 # 0.8. The local tarball is those released sources with the upper bounds
 # upstream master already allows: base < 4.23 and containers < 0.9.
+# Cabal-syntax requires an alex other than 3.5.4.1. Installing that alex and
+# probing it can race (ETXTBSY, Cabal-1008). The build retries that once.
 set -euo pipefail
 
 ROOT=${1:?usage: darcs-build.sh ROOT}
@@ -181,13 +183,23 @@ if ! grep -q 'darcs-2.18.6 (exe:darcs)' "$WORK/logs/cabal-dry-run.log"; then
 fi
 
 phase "build"
-if ! "$CABAL" build -j8 --with-compiler="$WORK/bin/ghc" \
-	--with-hc-pkg="$WORK/bin/ghc-pkg" \
-	--with-hsc2hs="$WORK/bin/hsc2hs" \
-	--disable-tests --disable-benchmarks exe:darcs \
-	> "$WORK/logs/cabal-build.log" 2>&1
-then
-	fail "cabal build: $(tail -c 1800 "$WORK/logs/cabal-build.log" | tr '\n' ' ')"
+cabal_build() {
+	"$CABAL" build -j8 --with-compiler="$WORK/bin/ghc" \
+		--with-hc-pkg="$WORK/bin/ghc-pkg" \
+		--with-hsc2hs="$WORK/bin/hsc2hs" \
+		--disable-tests --disable-benchmarks exe:darcs \
+		> "$WORK/logs/cabal-build.log" 2>&1
+}
+if ! cabal_build; then
+	if grep -Eq 'could not be determined|Text file busy' "$WORK/logs/cabal-build.log"; then
+		phase "retry build after alex version probe race"
+		sleep 2
+		if ! cabal_build; then
+			fail "cabal build: $(tail -c 1800 "$WORK/logs/cabal-build.log" | tr '\n' ' ')"
+		fi
+	else
+		fail "cabal build: $(tail -c 1800 "$WORK/logs/cabal-build.log" | tr '\n' ' ')"
+	fi
 fi
 bin=$("$CABAL" list-bin --with-compiler="$WORK/bin/ghc" --with-hc-pkg="$WORK/bin/ghc-pkg" --with-hsc2hs="$WORK/bin/hsc2hs" exe:darcs | tr -d '[:space:]')
 [ -x "$bin" ] || fail "list-bin produced '$bin'"

@@ -3,7 +3,7 @@
 Summary:	Darcs revision control system
 Name:		darcs
 Version:	2.18.6
-Release:	2
+Release:	3
 License:	GPL-2.0-or-later
 Group:		Development/Other
 URL:		http://darcs.net/
