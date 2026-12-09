@@ -3,10 +3,10 @@
 Summary:	Darcs revision control system
 Name:		darcs
 Version:	2.18.6
-Release:	3
+Release:	4
 License:	GPL-2.0-or-later
 Group:		Development/Other
-URL:		http://darcs.net/
+URL:		https://darcs.net/
 # Built with the ghc package (GHC 9.14.2) and cabal-install 3.18.2.0.
 # Hackage is vendored. ghc and cabal-install exist only on x86_64 and znver1.
 ExclusiveArch:	x86_64 znver1
